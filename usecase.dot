@@ -1,0 +1,5 @@
+digraph U { rankdir=LR; fontname="Helvetica"; node[fontname="Helvetica"];
+u [label="Blind user",shape=box,style=filled,fillcolor="#fff1e6"]; f [label="Friend / sighted helper",shape=box,style=filled,fillcolor="#fff1e6"];
+node[shape=ellipse,style=filled,fillcolor="#e6f4f1"];
+a [label="Create account / sign in"]; b [label="Hear every screen read aloud"]; c [label="Dictate a message by voice"]; d [label="Hear incoming messages automatically"]; e [label="Send a picture"]; g [label="Hear a picture described"]; h [label="Set speaking speed, voice, volume"]; i [label="Choose colours, dark mode, text size, language"];
+u->a; u->b; u->c; u->d; u->g; u->h; u->i; f->e; f->a; e->g [style=dashed,label="  receiver hears it"]; }

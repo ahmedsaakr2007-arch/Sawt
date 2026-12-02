@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="dark" data-size="xl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sawt - صوت</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main" id="skip"></a>
+<header id="bar">
+  <button id="btnBack" class="bar-btn" hidden></button>
+  <h1 id="title">صوت</h1>
+  <button id="btnTheme" class="bar-btn corner" aria-live="polite"></button>
+  <button id="btnRead" class="bar-btn"></button>
+  <button id="btnStop" class="bar-btn"></button>
+</header>
+<div id="speaking" role="status" aria-live="off"><span id="speakingIcon">🔊</span><span id="speakingText"></span></div>
+<main id="main" tabindex="-1"></main>
+<div id="toast" role="alert" hidden></div>
+<noscript>Sawt needs JavaScript. / صوت يحتاج إلى جافاسكربت.</noscript>
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
