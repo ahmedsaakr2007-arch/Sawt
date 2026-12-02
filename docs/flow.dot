@@ -1,0 +1,10 @@
+digraph F { rankdir=LR; fontname="Helvetica"; node[shape=box,style="rounded,filled",fontname="Helvetica",fillcolor="#e6f4f1",color="#00796b"]; edge[fontname="Helvetica",fontsize=10];
+user [label="User (blind)\nlistens and speaks",fillcolor="#fff1e6",color="#c43e00"];
+ui [label="Web page (HTML/CSS/JS)\nSpeechSynthesis reads aloud\nSpeechRecognition dictates"];
+win [label="Desktop window (pywebview)\nsame page in its own window"];
+api [label="Flask API\n/api/login /contacts\n/messages /inbox/new /image"];
+img [label="Pillow image analysis\nsize, brightness, colours by region"];
+db [label="SQLite file 'sawt'\nusers, messages, settings",shape=cylinder,fillcolor="#fff1e6",color="#c43e00"];
+user -> ui [label="voice / keys / big buttons"]; ui -> user [label="spoken text"]; win -> ui [label="hosts"];
+ui -> api [label="JSON over localhost"]; api -> db; api -> img [label="picture upload"]; img -> db [label="meta JSON"];
+api -> ui [label="new messages (poll 2.5 s)\n-> read automatically"]; }
