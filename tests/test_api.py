@@ -7,7 +7,7 @@ import app as sawt
 @pytest.fixture()
 def client(tmp_path):
     sawt._attempts.clear()
-    a = sawt.create_app(str(tmp_path / "t.db"))
+    a = sawt.create_app(str(tmp_path / "t.db"), seed=True)
     return a.test_client()
 
 
@@ -135,3 +135,12 @@ def test_exif_rotation_and_bad_image(client):
     r = client.post("/api/messages/%d" % omar["id"], json={"image_b64": base64.b64encode(b.getvalue()).decode()})
     assert r.status_code == 201 and r.get_json()["meta"]["orientation"] == "portrait"
     assert client.post("/api/messages/%d" % omar["id"], json={"image_b64": "not base64!!"}).status_code == 400
+
+
+def test_hsts_only_over_https_and_no_demo_seed_by_default(tmp_path):
+    app = sawt.create_app(str(tmp_path / "n.db"))          # no flag: no demo users
+    c = app.test_client()
+    assert c.post("/api/login", json={"username": "layla", "password": "demo1234"}).status_code in (400, 401, 403)
+    assert "Strict-Transport-Security" not in c.get("/").headers
+    h = c.get("/", headers={"X-Forwarded-Proto": "https"}).headers
+    assert "max-age=" in h.get("Strict-Transport-Security", "")

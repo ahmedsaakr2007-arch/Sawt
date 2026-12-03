@@ -24,7 +24,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 APP_NAME = "Sawt"
 MAX_IMAGE_BYTES = 6 * 1024 * 1024
 MAX_IMAGE_PIXELS = 40_000_000
-SESSION_DAYS = 30
+SESSION_DAYS = 7
 LOGIN_LIMIT = (8, 300)      # failed attempts, per seconds, per client + username
 REGISTER_LIMIT = (10, 3600)  # registrations per seconds per client
 _DUMMY_HASH = generate_password_hash("not-a-real-password")
@@ -139,7 +139,7 @@ def analyse_image(raw):
     return out.getvalue(), meta
 
 
-def create_app(db_path=None, seed=True):
+def create_app(db_path=None, seed=None):
     app = Flask(__name__, static_folder=None)
     app.config["DB_PATH"] = db_path or os.environ.get("SAWT_DB") or os.path.join(data_dir(), "sawt")
     app.config["MAX_CONTENT_LENGTH"] = 12 * 1024 * 1024
@@ -153,6 +153,8 @@ def create_app(db_path=None, seed=True):
     with connect() as con:
         with open(res_path("data/schema.sql"), encoding="utf-8") as f:
             con.executescript(f.read())
+        if seed is None:
+            seed = os.environ.get("SAWT_DEMO_SEED") == "1"   # demo accounts only when asked for
         if seed and con.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
             seed_demo(con)
 
@@ -182,6 +184,8 @@ def create_app(db_path=None, seed=True):
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
         resp.headers.setdefault("Referrer-Policy", "no-referrer")
         resp.headers.setdefault("X-Frame-Options", "DENY")
+        if request.is_secure or request.headers.get("X-Forwarded-Proto", "") == "https":
+            resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         resp.headers.setdefault("Permissions-Policy", "microphone=(self), camera=(), geolocation=()")
         resp.headers.setdefault(
             "Content-Security-Policy",

@@ -26,7 +26,7 @@ Note: voice input uses the browser's speech recognition. In Chrome and Edge it n
 
 ## Security notes
 
-- Sessions expire after 30 days; the cookie is HttpOnly, SameSite=Lax and Secure over HTTPS.
+- Sessions expire after 7 days; the cookie is HttpOnly, SameSite=Lax and Secure over HTTPS.
 - Login (8 failures / 5 min per client and username) and sign-up (10 / hour per client) are throttled in memory, per process. Behind several workers, use a shared store.
 - Cross-site POST/PUT requests are refused (Origin check). Responses carry CSP, nosniff, no-referrer and no-store for the API.
 - Passwords: 6 to 128 characters. Usernames: 3 to 32 ASCII letters, digits, `_` or `.`.

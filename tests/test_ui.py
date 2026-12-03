@@ -15,7 +15,7 @@ window.SpeechSynthesisUtterance = function(t){this.text=t};
 
 @pytest.fixture(scope="module")
 def server():
-    a = sawt.create_app(tempfile.mktemp())
+    a = sawt.create_app(tempfile.mktemp(), seed=True)
     srv = sawt.serve(a, 5097)
     yield "http://127.0.0.1:5097", a
     srv.shutdown()
