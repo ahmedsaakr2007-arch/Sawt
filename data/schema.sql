@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS messages(
   sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   kind TEXT NOT NULL CHECK(kind IN ('text','image')),
-  body TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '' CHECK(length(body) <= 4000),
   image BLOB,
   image_meta TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),

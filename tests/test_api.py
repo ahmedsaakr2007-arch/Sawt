@@ -144,3 +144,17 @@ def test_hsts_only_over_https_and_no_demo_seed_by_default(tmp_path):
     assert "Strict-Transport-Security" not in c.get("/").headers
     h = c.get("/", headers={"X-Forwarded-Proto": "https"}).headers
     assert "max-age=" in h.get("Strict-Transport-Security", "")
+
+
+def test_body_length_check_constraint(tmp_path):
+    import sqlite3
+    path = str(tmp_path / "c.db")
+    sawt.create_app(path, seed=True)
+    con = sqlite3.connect(path)
+    try:
+        con.execute("INSERT INTO messages(sender_id,recipient_id,kind,body) VALUES(1,2,'text',?)", ("x" * 4001,))
+        raised = False
+    except sqlite3.IntegrityError:
+        raised = True
+    con.close()
+    assert raised, "overlong body must be rejected by the CHECK constraint"
