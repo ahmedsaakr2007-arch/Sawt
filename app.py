@@ -158,6 +158,15 @@ def create_app(db_path=None, seed=None):
         if seed and con.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
             seed_demo(con)
 
+    # daily backup: one dated copy on the first start of each day, newest 14 kept
+    try:
+        import backup
+        backup.DB_PATH = app.config["DB_PATH"]
+        backup.BACKUP_DIR = os.path.join(os.path.dirname(app.config["DB_PATH"]), "backups")
+        backup.run()
+    except BaseException:
+        pass  # a backup problem must never stop the app
+
     def db():
         if "db" not in g:
             g.db = connect()

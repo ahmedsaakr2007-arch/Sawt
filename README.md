@@ -24,6 +24,12 @@ Demo accounts (made on first run, password `demo1234`): `layla`, `omar`, `mona`.
 
 Note: voice input uses the browser's speech recognition. In Chrome and Edge it needs an internet connection; typing always works as well.
 
+## Backups
+
+`backup.py` keeps a daily copy of the database in `backups/` next to it (outside the served web folder), keeping the newest 14. A copy is made on the first start of each day; for a fixed daily time, schedule `python backup.py` in Windows Task Scheduler. Each copy passes an integrity check before it counts.
+
+Check a backup any time with `python restore_test.py` (compares the newest copy with the live database). To restore: close the app, copy the chosen `backups/sawt-YYYY-MM-DD.db` over the `sawt` database file, start the app.
+
 ## Security notes
 
 - Sessions expire after 7 days; the cookie is HttpOnly, SameSite=Lax and Secure over HTTPS.
