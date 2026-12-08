@@ -63,7 +63,17 @@ SETTING_FIELDS = {
     "rate": (0.5, 2.0, float), "pitch": (0.5, 2.0, float), "volume": (0.0, 1.0, float),
     "voice": None, "lang": ("ar", "en"), "theme": ("system", "light", "dark"), "palette": ("a", "b", "c"),
     "text_size": ("l", "xl", "xxl"), "auto_read": bool, "read_on_focus": bool,
+    "sr_mode": bool, "tour_done": bool,
 }
+
+
+def ensure_settings_columns(con) -> None:
+    """Add the settings a newer build needs to a database made by an older one."""
+    have = {r[1] for r in con.execute("PRAGMA table_info(settings)")}
+    for name in ("sr_mode", "tour_done"):
+        if name not in have:
+            con.execute("ALTER TABLE settings ADD COLUMN %s INTEGER NOT NULL DEFAULT 0" % name)
+    con.commit()
 
 COLOR_NAMES = ["black", "white", "gray", "red", "orange", "yellow", "green", "blue", "purple", "pink", "brown"]
 
@@ -153,6 +163,7 @@ def create_app(db_path=None, seed=None):
     with connect() as con:
         with open(res_path("data/schema.sql"), encoding="utf-8") as f:
             con.executescript(f.read())
+        ensure_settings_columns(con)
         if seed is None:
             seed = os.environ.get("SAWT_DEMO_SEED") == "1"   # demo accounts only when asked for
         if seed and con.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
@@ -230,6 +241,8 @@ def create_app(db_path=None, seed=None):
         d.pop("user_id")
         d["auto_read"] = bool(d["auto_read"])
         d["read_on_focus"] = bool(d["read_on_focus"])
+        d["sr_mode"] = bool(d["sr_mode"])
+        d["tour_done"] = bool(d["tour_done"])
         return d
 
     def msg_json(r):
