@@ -143,3 +143,74 @@ def test_all_buttons_are_large(server, browser):
     pg = open_as(browser, server[0], "omar", "en")
     small = pg.evaluate("[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&b.getBoundingClientRect().height<56).map(b=>b.textContent)")
     assert small == []
+
+
+NAME_JS = """() => {
+  const nm = (el) => (el.getAttribute('aria-label') || (el.getAttribute('aria-labelledby') ?
+      (document.getElementById(el.getAttribute('aria-labelledby')) || {}).textContent || '' : '') ||
+    el.textContent || el.getAttribute('title') || el.getAttribute('alt') || el.getAttribute('placeholder') || '').trim();
+  const bad = [];
+  document.querySelectorAll('button, a[href], input, select, textarea, [role="switch"]').forEach((el) => {
+    if (el.type === 'hidden' || el.hidden) return;
+    if (!nm(el)) bad.push(el.outerHTML.slice(0, 160));
+  });
+  return bad;
+}"""
+
+
+def test_every_control_has_an_accessible_name(browser, server):
+    base, a = server
+    pg = open_as(browser, base, "layla")
+    bad = pg.evaluate(NAME_JS)
+    assert bad == [], "controls with no accessible name on the chat list: %r" % bad
+    pg.evaluate("document.querySelector('#list .contact').click()")
+    pg.wait_for_selector("#msgs")
+    assert pg.evaluate(NAME_JS) == [], "controls with no accessible name in a chat"
+    pg.evaluate("document.querySelector('#btnBack').click()")
+    pg.wait_for_selector("#list .contact")
+    pg.evaluate("Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Settings')).click()")
+    pg.wait_for_selector("#voice")
+    assert pg.evaluate(NAME_JS) == [], "controls with no accessible name in settings"
+
+
+def test_screen_reader_mode_keeps_sawt_quiet(browser, server):
+    base, a = server
+    pg = open_as(browser, base, "omar")
+    pg.evaluate("fetch('/api/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({sr_mode:true})})")
+    pg.reload(); pg.wait_for_selector("#list .contact")
+    pg.evaluate("window.__said.length=0")
+    pg.evaluate("document.querySelector('#btnRead').click()")
+    pg.evaluate("document.querySelector('#list .contact').click()")
+    pg.wait_for_timeout(500)
+    assert said(pg) == [], "Sawt spoke while screen reader mode was on: %r" % said(pg)
+    pg.evaluate("fetch('/api/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({sr_mode:false})})")
+    pg.reload(); pg.wait_for_selector("#list .contact")
+    pg.evaluate("window.__said.length=0")
+    pg.evaluate("document.querySelector('#btnRead').click()")
+    pg.wait_for_timeout(300)
+    assert said(pg) != [], "Sawt stayed silent with screen reader mode off"
+
+
+def test_chat_list_has_one_spoken_summary(browser, server):
+    base, a = server
+    pg = open_as(browser, base, "mona")
+    line = pg.evaluate("document.querySelector('#summary').textContent")
+    assert line.strip()
+    pg.evaluate("window.__said.length=0")
+    pg.evaluate("document.querySelector('#btnRead').click()")
+    assert any(line.split(".")[0] in s for s in said(pg)), said(pg)
+
+
+def test_tour_has_five_steps_and_replays_from_settings(browser, server):
+    base, a = server
+    pg = open_as(browser, base, "layla")
+    pg.evaluate("fetch('/api/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({tour_done:false})})")
+    pg.reload(); pg.wait_for_selector("#list .contact")
+    pg.wait_for_selector("[role=dialog] #tourTitle", timeout=8000)
+    seen = []
+    for _ in range(5):
+        seen.append(pg.evaluate("document.querySelector('#tourTitle').textContent"))
+        pg.evaluate("Array.from(document.querySelectorAll('[role=dialog] button')).find(b => ['Next','Finish'].includes(b.textContent.trim())).click()")
+        pg.wait_for_timeout(250)
+    assert len(seen) == 5 and len(set(seen)) == 5, seen
+    assert pg.evaluate("!document.querySelector('[role=dialog]')")

@@ -1,7 +1,7 @@
 "use strict";
 const $ = (s) => document.querySelector(s);
 const main = $("#main");
-const S = { me: null, st: null, view: "login", chat: null, contacts: [], last: 0, rec: null, draft: "", lang: localStorage.getItem("sawt_lang") || "ar", theme: localStorage.getItem("sawt_theme") || "system", palette: localStorage.getItem("sawt_palette") || "a", size: localStorage.getItem("sawt_size") || "xl", regMode: false, poll: null };
+const S = { me: null, st: null, view: "login", chat: null, contacts: [], last: 0, rec: null, draft: "", lang: localStorage.getItem("sawt_lang") || "ar", theme: localStorage.getItem("sawt_theme") || "system", palette: localStorage.getItem("sawt_palette") || "a", size: localStorage.getItem("sawt_size") || "xl", regMode: false, poll: null, srHinted: false };
 
 function t(k, v) {
   let s = (I18N[S.lang] && I18N[S.lang][k]) || I18N.en[k] || k;
@@ -55,6 +55,7 @@ function showSpeaking(text, on) {
 function speak(text, opt) {
   opt = opt || {};
   if (!text) return;
+  if (srOn()) { showSpeaking("", false); return; }
   showSpeaking(text, true);
   if (!TTS) return;
   if (!opt.queue) TTS.cancel();
@@ -66,6 +67,20 @@ function speak(text, opt) {
   TTS.speak(u);
 }
 function stopSpeaking() { if (TTS) TTS.cancel(); showSpeaking("", false); }
+
+/* ---------- screen reader mode ----------
+ * Two voices must never talk at once. When the device screen reader is running,
+ * or the user turns the mode on, Sawt keeps quiet and leaves the talking to the
+ * screen reader, which reads the labels, roles and states that are on every
+ * control. Nothing is announced on its own except through #srLive, a polite
+ * region the screen reader picks up at its own pace. */
+function srOn() { return !!(S.st && S.st.sr_mode); }
+function srAnnounce(text) {
+  const live = $("#srLive");
+  if (!live || !text) return;
+  live.textContent = "";
+  setTimeout(() => { live.textContent = text; }, 60);
+}
 
 /* ---------- api ---------- */
 async function api(method, url, body) {
@@ -131,11 +146,12 @@ function fmtTime(s) { const d = new Date(s.replace(" ", "T") + "Z"); return d.to
 function screenText() {
   if (S.view === "login") return t("screen_login");
   if (S.view === "settings") return t("screen_settings");
-  if (S.view === "chats") { const u = S.contacts.reduce((a, c) => a + c.unread, 0); return t("screen_chats", { c: S.contacts.length, u }); }
+  if (S.view === "chats") return t("screen_chats", { c: S.contacts.length }) + " " + summaryLine();
   if (S.view === "chat") return t("chatWith", { n: S.chat.display_name });
   return "";
 }
 function readScreen() {
+  if (srOn()) { main.focus({ preventScroll: true }); return; }
   const parts = [screenText()];
   if (S.view === "chats") S.contacts.forEach((c) => parts.push(contactLabel(c)));
   if (S.view === "chat") { parts.push(...(S.msgs || []).slice(-5).map((m) => msgSpeech(m, S.chat.display_name))); }
@@ -173,13 +189,20 @@ function viewLogin() {
   );
   main.append(form);
 }
+function summaryLine() {
+  const unread = S.contacts.reduce((a, c) => a + c.unread, 0);
+  const chats = S.contacts.filter((c) => c.unread).length;
+  if (!unread) return t("chatSummaryNone");
+  return unread === 1 && chats === 1 ? t("chatSummary1") : t("chatSummary", { u: unread, c: chats });
+}
 function contactLabel(c) {
   const sub = c.last ? (c.last.kind === "image" ? "[" + t("sendImage") + "] " + (c.last.body || "") : c.last.body) : t("noMsgs");
-  return t("openChat", { n: c.display_name, u: c.unread ? t("unread", { n: c.unread }) : "" }) + " " + (c.unread ? "" : sub);
+  const line = t("openChat", { n: c.display_name, u: c.unread ? t("unread", { n: c.unread }) : "" }) + (c.unread ? "" : " " + sub);
+  return line.replace(/ {2,}/g, " ").trim();
 }
 async function refreshContacts() { S.contacts = await api("GET", "/api/contacts"); }
 async function viewChats() {
-  main.append(h("h2", {}, t("chats")));
+  main.append(h("h2", {}, t("chats")), h("p", { class: "summary", id: "summary", "aria-live": "polite" }, summaryLine()));
   const list = h("div", { class: "stack", id: "list" });
   main.append(list,
     h("div", { class: "row" }, h("button", { onclick: () => go("settings") }, lbl("gear", t("settings"))), h("button", { class: "danger", onclick: logout }, t("logout"))));
@@ -187,6 +210,7 @@ async function viewChats() {
   drawContacts();
 }
 function drawContacts() {
+  const sum = $("#summary"); if (sum) sum.textContent = summaryLine();
   const list = $("#list"); if (!list) return; list.innerHTML = "";
   if (!S.contacts.length) list.append(h("p", {}, t("noPeople")));
   S.contacts.forEach((c) => {
@@ -229,6 +253,7 @@ async function viewChat() {
   if (S.view !== "chat" || !$("#msgs")) return;
   S.msgs.forEach((m) => list.append(msgNode(m)));
   window.scrollTo(0, document.body.scrollHeight);
+  list.querySelectorAll("img").forEach((im) => im.addEventListener("load", () => window.scrollTo(0, document.body.scrollHeight)));
 }
 function appendMsg(m) {
   if (S.msgs.some((x) => x.id === m.id)) return;
@@ -331,6 +356,9 @@ function viewSettings() {
   const palBtns = ["a", "b", "c"].map((x) => h("button", { class: S.palette === x ? "primary" : "", "aria-pressed": String(S.palette === x), onclick: async () => { await saveSetting({ palette: x }); go("settings"); } }, t("pal_" + x)));
   const sizeBtns = ["l", "xl", "xxl"].map((x) => h("button", { class: S.size === x ? "primary" : "", "aria-pressed": String(S.size === x), onclick: async () => { await saveSetting({ text_size: x }); go("settings"); } }, t("size_" + x)));
   main.append(
+    h("h2", {}, t("accessibility")),
+    toggle(t("srMode"), "sr_mode"),
+    h("button", { onclick: () => startTour(true) }, lbl("book", t("tourBtn"))),
     h("h2", {}, t("voiceSettings")),
     slider("rate", t("rate"), "rate", 0.5, 2, 0.1), slider("pitch", t("pitch"), "pitch", 0.5, 2, 0.1), slider("vol", t("volume"), "volume", 0, 1, 0.1),
     h("div", {}, h("label", { for: "voice" }, t("voice")), vsel, count),
@@ -344,6 +372,35 @@ function viewSettings() {
     h("h2", {}, t("textSize")), h("div", { class: "row" }, sizeBtns),
     h("p", { class: "hint" }, t("shortcuts")));
   fill();
+}
+
+/* ---------- the spoken first-run tour ---------- */
+const TOUR = ["1", "2", "3", "4", "5"];
+function startTour(replay) {
+  let i = 0;
+  const title = h("h2", { id: "tourTitle", tabindex: "-1" }), body = h("p");
+  const next = h("button", { class: "primary" }), back = h("button", {}), close = h("button", {});
+  const box = h("div", { class: "modal", role: "dialog", "aria-modal": "true", "aria-labelledby": "tourTitle" },
+    h("div", { class: "card stack" }, title, body, h("div", { class: "row" }, next, back, close)));
+  const paint = () => {
+    title.textContent = t("tour" + TOUR[i] + "t"); body.textContent = t("tour" + TOUR[i] + "b");
+    title.focus({ preventScroll: true });
+    next.textContent = i === TOUR.length - 1 ? t("tourDone") : t("tourNext");
+    back.textContent = t("tourBack"); close.textContent = t("tourClose");
+    back.hidden = i === 0;
+    if (srOn()) { srAnnounce(title.textContent + ". " + body.textContent); title.focus(); }
+    else speak(title.textContent + ". " + body.textContent);
+  };
+  const finish = async () => {
+    box.remove();
+    try { await saveSetting({ tour_done: true }); } catch (e) { /* keep going */ }
+    if (!srOn()) speak(t("tourEnd"));
+    if (replay && $("#main")) main.focus({ preventScroll: true });
+  };
+  next.onclick = () => { if (i < TOUR.length - 1) { i += 1; paint(); } else finish(); };
+  back.onclick = () => { if (i > 0) { i -= 1; paint(); } };
+  close.onclick = finish;
+  document.body.append(box); paint();
 }
 
 /* ---------- announcements & polling ---------- */
@@ -362,6 +419,13 @@ async function pollInbox() {
 }
 
 /* ---------- keyboard & focus reading ---------- */
+let pointerUsed = false;
+document.addEventListener("pointerdown", () => { pointerUsed = true; }, { capture: true });
+document.addEventListener("focusin", () => {
+  if (pointerUsed || !S.me || (S.st && S.st.sr_mode) || S.srHinted || localStorage.getItem("sawt_sr_hint")) return;
+  S.srHinted = true; try { localStorage.setItem("sawt_sr_hint", "1"); } catch (e) {}
+  srAnnounce(t("srDetect"));
+});
 document.addEventListener("focusin", (e) => {
   if (!setting("read_on_focus", true) || !S.me && S.view !== "login") return;
   const el = e.target; if (el === document.body || el === main) return;
@@ -388,6 +452,7 @@ async function boot() {
     localStorage.setItem("sawt_lang", S.lang); localStorage.setItem("sawt_theme", S.theme); localStorage.setItem("sawt_size", S.size);
     clearInterval(S.poll); S.poll = setInterval(pollInbox, 2500);
     go("chats");
+    if (!S.st.tour_done) setTimeout(() => { if (S.view === "chats" && !$(".modal")) startTour(false); }, 1400);
   } catch (e) { S.me = null; go("login"); }
 }
 applyLook();

@@ -158,3 +158,22 @@ def test_body_length_check_constraint(tmp_path):
         raised = True
     con.close()
     assert raised, "overlong body must be rejected by the CHECK constraint"
+
+
+def test_old_database_gains_the_new_settings(tmp_path):
+    import sqlite3
+    import app as sawt
+    path = str(tmp_path / "old-sawt")
+    con = sqlite3.connect(path)
+    con.execute("""CREATE TABLE settings(user_id INTEGER PRIMARY KEY, rate REAL NOT NULL DEFAULT 1.0,
+        pitch REAL NOT NULL DEFAULT 1.0, volume REAL NOT NULL DEFAULT 1.0, voice TEXT NOT NULL DEFAULT '',
+        lang TEXT NOT NULL DEFAULT 'ar', theme TEXT NOT NULL DEFAULT 'system', palette TEXT NOT NULL DEFAULT 'a',
+        text_size TEXT NOT NULL DEFAULT 'xl', auto_read INTEGER NOT NULL DEFAULT 1, read_on_focus INTEGER NOT NULL DEFAULT 1)""")
+    con.commit(); con.close()
+    a = sawt.create_app(path, seed=True)
+    c = a.test_client()
+    assert c.post("/api/login", json={"username": "layla", "password": "demo1234"}).status_code == 200
+    st = c.get("/api/me").get_json()["settings"]
+    assert st["sr_mode"] is False and st["tour_done"] is False
+    got = c.put("/api/settings", json={"sr_mode": True, "tour_done": True}).get_json()
+    assert got["sr_mode"] is True and got["tour_done"] is True

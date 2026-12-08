@@ -1,6 +1,6 @@
 # Sawt - صوت
 
-A voice-first chat for blind users. Everything on screen is read aloud, messages are dictated by voice, incoming messages are read automatically, controls are very large, and pictures are described in words.
+A voice-first chat for blind users. Sawt reads every screen and every control aloud in its own voice, messages are dictated by voice, incoming messages are read automatically, controls are very large, and pictures are described in words.
 
 Free tools only: Python, Flask, SQLite, Pillow, pywebview. The browser's built-in speech engine does the speaking and listening. Nothing is published online and nothing costs money.
 
@@ -23,6 +23,29 @@ Demo accounts (made on first run, password `demo1234`): `layla`, `omar`, `mona`.
 - Appearance: Arabic or English (full RTL), light/dark/automatic with a big dark-mode button in the top corner, three colour palettes, three text sizes.
 
 Note: voice input uses the browser's speech recognition. In Chrome and Edge it needs an internet connection; typing always works as well.
+
+## Screens
+
+All of these were taken by clicking through the running app in a browser (1280x800, English, large text): signing in, opening a chat, opening settings, and letting the tour open on its own.
+
+![The chat list with the spoken summary line](screenshots/sw-chats.png)
+![A chat with a picture and its description](screenshots/sw-chat.png)
+![Settings, with screen reader mode at the top](screenshots/sw-settings.png)
+![The first step of the tour](screenshots/sw-tour.png)
+![The chat list in dark mode](screenshots/sw-dark.png)
+
+A 30-second recording of the app in use is in [evidence/sawt-demo.mp4](evidence/sawt-demo.mp4). The narration is a synthetic voice: the recording was made in a headless browser, where the device's own speech voices are not available, so the spoken part is generated separately and laid over the picture. What you see is the real app; what you hear is not the app's voice.
+
+The app describes a picture in these words, and the README uses the same words: "Colours and layout, read from the picture itself:" followed by the size, the light or dark tone, the main colours and the colour of the top, bottom, left, right and middle. It describes colours and layout, not objects, because the description is made offline from the pixels.
+
+
+## Screen readers
+
+Sawt has a screen reader mode: a switch in settings that stops Sawt's own voice, so the device's screen reader can speak without two voices at once. The app also labels its controls (ARIA names, roles and states), announces through a polite live region, and offers a five-step tour.
+
+What is checked: the tests in `tests/test_ui.py` run the page in Chrome and check the labels, the live region, the focus moves, the tour and that Sawt keeps quiet when the mode is on.
+
+What is not checked: no real screen reader was used. TalkBack, VoiceOver and NVDA were not tried, so how they announce these screens, when they pick up the live region, and whether the hint and the field label overlap on the first focus are not verified. Screen reader mode is the dependable path; the automatic hint is only a hint.
 
 ## Backups
 
@@ -50,6 +73,8 @@ auto-py-to-exe: Script Location `app.py`, One File, Window Based, Add Folder `we
     python -m pytest -q
 
 `tests/test_api.py` checks accounts, real messages between accounts, privacy of images, settings and the colour naming. `tests/test_ui.py` opens the real page in Chrome with a recording speech engine and checks that screens, incoming messages and picture descriptions are really spoken, that the speaking rate is applied, Arabic is RTL, the dark-mode button is in the corner and large, and every button is at least 56 px tall.
+
+The delivered archive gives **32 passed, 0 failed, 0 skipped**, with Playwright installed and Chrome present. An earlier delivery reported 19 passed and 1 skipped; that count was wrong, because the UI tests never ran - the whole module skipped itself when Playwright was missing.
 
 ## Diagrams
 
