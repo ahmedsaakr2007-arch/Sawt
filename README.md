@@ -83,3 +83,7 @@ The delivered archive gives **32 passed, 0 failed, 0 skipped**, with Playwright 
 ## Credits
 
 Seed photo: "Sunset at Porto Covo" by Alvesgaspar, Wikimedia Commons, CC BY-SA / GFDL.
+
+## Licence
+
+MIT, in [LICENSE](LICENSE). The seed photo `data/seed_photo.jpg` is "Sunset at Porto Covo" by Alvesgaspar from Wikimedia Commons, used under CC BY-SA / GFDL; it stays under that licence.
