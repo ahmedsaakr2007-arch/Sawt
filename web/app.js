@@ -201,10 +201,21 @@ function contactLabel(c) {
   return line.replace(/ {2,}/g, " ").trim();
 }
 async function refreshContacts() { S.contacts = await api("GET", "/api/contacts"); }
+async function findPerson(name) {
+  const v = (name || "").trim();
+  if (!v) { toast(t("findHint")); return; }
+  try {
+    const c = await api("GET", "/api/find?username=" + encodeURIComponent(v));
+    go("chat", { id: c.id, username: c.username, display_name: c.display_name, unread: 0, last: null });
+  } catch (e) { toast(e.status === 404 ? t("noSuchUser") : e.message); }
+}
 async function viewChats() {
   main.append(h("h2", {}, t("chats")), h("p", { class: "summary", id: "summary", "aria-live": "polite" }, summaryLine()));
   const list = h("div", { class: "stack", id: "list" });
+  const findIn = h("input", { id: "findu", type: "text", placeholder: t("findHint"), "aria-label": t("findHint"), autocapitalize: "off", spellcheck: "false" });
   main.append(list,
+    h("form", { class: "row", onsubmit: (e) => { e.preventDefault(); findPerson(findIn.value); } },
+      findIn, h("button", { type: "submit" }, t("find"))),
     h("div", { class: "row" }, h("button", { onclick: () => go("settings") }, lbl("gear", t("settings"))), h("button", { class: "danger", onclick: logout }, t("logout"))));
   try { await refreshContacts(); } catch (e) { return toast(t("netErr")); }
   drawContacts();

@@ -1,5 +1,26 @@
 # Changes - Sawt, change list 04
 
+## Account isolation fix (13 December)
+
+**What was wrong.** `GET /api/contacts` returned every row in `users` except the caller, so any signed-in account could list the username and display name of every other account in the database, including strangers, without ever having exchanged a message with them. The audit flagged it as "every account sees all accounts". Message content was not exposed: threads, pictures and the inbox were already scoped to the two people in the conversation (checked route by route and proven by test below). The fault was the account directory.
+
+**What changed.**
+
+- `GET /api/contacts` now returns only accounts this user has exchanged at least one message with, in either direction. The unread count and last message are unchanged.
+- New `GET /api/find?username=<exact>` returns one account (id, username, display_name) or 404. It excludes yourself, and it is throttled (`FIND_LIMIT`, 30 lookups per 5 minutes per client) so it cannot be used to walk a list of names.
+- The chats screen has a "Find someone by username" field and a Find button (a form, so Enter works), announced through its `aria-label`, with the error "No account with that username" when nothing matches. The empty-list line now says to type a username instead of asking a friend to create one. Strings added in English and Arabic.
+- Nothing else in the app changed: same routes, same message scoping, same speech behaviour.
+
+**Proof.**
+
+    python3 -m pytest tests -q
+    34 passed in 54.22s
+
+Two new tests carry the fix: `test_new_account_cannot_list_everyone_but_can_find_one` (a fresh account's contact list is empty while three other accounts exist; the exact-username lookup finds one; after one message only that person appears, on both sides) and `test_one_account_cannot_read_another_pair_messages` (a stranger calling the API directly gets `[]` for another pair's thread and inbox, 404 for their picture, and cannot mark their messages read).
+
+Against the running app over HTTP, as a newly registered account `zara` in a seeded database: `/api/contacts` -> `[]`, `/api/find?username=omar` -> omar, `/api/find?username=bogus99` -> 404, `/api/messages/1` -> `[]`, `/api/image/1` -> 404, then one message to omar and the list holds omar only. Screenshots of the chats screen with the new field, and of the chat it opened: `sawt-chats-with-find.png`, `sawt-chat-from-find.png`.
+
+
 ## Correction after the tester's run (second delivery)
 
 Two things were wrong in the first delivery and are fixed here.

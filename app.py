@@ -27,6 +27,7 @@ MAX_IMAGE_PIXELS = 40_000_000
 SESSION_DAYS = 7
 LOGIN_LIMIT = (8, 300)      # failed attempts, per seconds, per client + username
 REGISTER_LIMIT = (10, 3600)  # registrations per seconds per client
+FIND_LIMIT = (30, 300)       # username lookups per seconds per client
 _DUMMY_HASH = generate_password_hash("not-a-real-password")
 _attempts = {}
 _attempts_lock = threading.Lock()
@@ -372,7 +373,13 @@ def create_app(db_path=None, seed=None):
     @auth
     def contacts():
         me_id = g.user["id"]
-        rows = db().execute("SELECT id,username,display_name FROM users WHERE id<>? ORDER BY display_name", (me_id,)).fetchall()
+        # Only people this account has already exchanged a message with. Listing every
+        # account in the database would hand any signed-in user a directory of everyone.
+        rows = db().execute(
+            "SELECT id,username,display_name FROM users u WHERE u.id<>? AND EXISTS ("
+            " SELECT 1 FROM messages m WHERE (m.sender_id=? AND m.recipient_id=u.id)"
+            " OR (m.sender_id=u.id AND m.recipient_id=?)) ORDER BY display_name",
+            (me_id, me_id, me_id)).fetchall()
         out = []
         for r in rows:
             last = db().execute(
@@ -384,6 +391,22 @@ def create_app(db_path=None, seed=None):
                         "last": msg_json(last) if last else None})
         out.sort(key=lambda c: (-(c["last"]["id"] if c["last"] else 0)))
         return jsonify(out)
+
+    @app.get("/api/find")
+    @auth
+    def find_user():
+        # Start a chat with someone new without exposing a list of every account:
+        # the username has to be typed exactly, and lookups are throttled.
+        if too_many("find", client_ip(), FIND_LIMIT, record=True):
+            return err("rate", "Too many lookups. Wait a few minutes and try again.", 429)
+        uname = (request.args.get("username") or "").strip().lower()
+        if not uname:
+            return err("username", "Type a username to find")
+        r = db().execute("SELECT id,username,display_name FROM users WHERE username=? AND id<>?",
+                         (uname, g.user["id"])).fetchone()
+        if not r:
+            return err("not_found", "No account with that username", 404)
+        return jsonify({"id": r["id"], "username": r["username"], "display_name": r["display_name"]})
 
     @app.get("/api/messages/<int:uid>")
     @auth

@@ -177,3 +177,56 @@ def test_old_database_gains_the_new_settings(tmp_path):
     assert st["sr_mode"] is False and st["tour_done"] is False
     got = c.put("/api/settings", json={"sr_mode": True, "tour_done": True}).get_json()
     assert got["sr_mode"] is True and got["tour_done"] is True
+
+
+def test_new_account_cannot_list_everyone_but_can_find_one(client):
+    """A fresh account must not get a directory of every user, and must still be able
+    to start a chat by typing an exact username."""
+    assert login(client).status_code == 200
+    layla = client.get("/api/me").get_json()
+    assert client.post("/api/register", json={"username": "zara", "display_name": "Zara",
+                                              "password": "secret123"}).status_code == 200
+    assert client.get("/api/me").get_json()["username"] == "zara"
+
+    assert client.get("/api/contacts").get_json() == []
+
+    found = client.get("/api/find?username=layla")
+    assert found.status_code == 200 and found.get_json()["display_name"] == layla["display_name"]
+    assert client.get("/api/find?username=nobody-here").status_code == 404
+    assert client.get("/api/find?username=").status_code == 400
+
+    zara_id = client.get("/api/me").get_json()["id"]
+    assert client.post("/api/messages/%d" % layla["id"], json={"body": "hello"}).status_code == 201
+    names = [c["username"] for c in client.get("/api/contacts").get_json()]
+    assert names == ["layla"]
+
+    other = sawt.create_app(client.application.config["DB_PATH"]).test_client()
+    other.post("/api/login", json={"username": "layla", "password": "demo1234"})
+    assert "zara" in [c["username"] for c in other.get("/api/contacts").get_json()]
+    assert zara_id
+
+
+def test_one_account_cannot_read_another_pair_messages(client):
+    """Direct API calls, not the UI: a stranger must not read a conversation, its
+    pictures, or mark its messages read."""
+    assert login(client).status_code == 200
+    layla = client.get("/api/me").get_json()
+    omar_id = [c["id"] for c in client.get("/api/contacts").get_json() if c["username"] == "omar"][0]
+    text = client.post("/api/messages/%d" % omar_id, json={"body": "private hello"})
+    pic = client.post("/api/messages/%d" % omar_id, json={"body": "a picture", "image_b64": png()})
+    assert text.status_code == 201 and pic.status_code == 201
+    mid_image = pic.get_json()["id"]
+
+    stranger = sawt.create_app(client.application.config["DB_PATH"]).test_client()
+    stranger.post("/api/register", json={"username": "stranger1", "display_name": "Stranger",
+                                         "password": "secret123"})
+    assert stranger.get("/api/messages/%d" % layla["id"]).get_json() == []
+    assert stranger.get("/api/messages/%d" % omar_id).get_json() == []
+    assert stranger.get("/api/inbox/new").get_json() == []
+    assert stranger.get("/api/image/%d" % mid_image).status_code == 404
+    assert stranger.get("/api/messages/%d?mark=1" % omar_id).status_code == 200
+
+    omar = sawt.create_app(client.application.config["DB_PATH"]).test_client()
+    omar.post("/api/login", json={"username": "omar", "password": "demo1234"})
+    unread = [m for m in omar.get("/api/inbox/new").get_json() if m["sender_id"] == layla["id"]]
+    assert unread and all(not m["read"] for m in unread)
