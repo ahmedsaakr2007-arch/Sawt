@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS messages(
   body TEXT NOT NULL DEFAULT '' CHECK(length(body) <= 4000),
   image BLOB,
   image_meta TEXT,
+  body_enc TEXT,
+  image_enc BLOB,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   read_at TEXT
 );

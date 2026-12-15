@@ -1,3 +1,35 @@
+# Changes - Sawt, change list 05
+
+## Encryption at rest (15 December)
+
+**What was wrong.** Message text and pictures were stored in SQLite as they were written, and the session table held the session token itself. Anyone who got the file, or one of the 14 daily copies in `backups/`, read every conversation and could take over any session that was still live. Passwords were already hashed (werkzeug scrypt), so those were not exposed.
+
+**What changed.**
+
+- Message text and pictures are sealed with AES-256-GCM into new columns, `messages.body_enc` and `messages.image_enc`. Every value gets its own random 96-bit nonce, and the row id is bound into the seal, so a sealed value copied into another message does not open.
+- The session table stores `sha256:<hash>` of the token, never the token. A copy of the database is no longer a set of live sessions.
+- Passwords are now Argon2id (19 MiB, t=2, p=1). Hashes written by the old build still verify, and are replaced with Argon2id at the user's next successful login.
+- The key is `SAWT_KEY` in the environment, or `sawt.key` beside the database created on first run with mode 0600. `app.logger` prints which one at startup, never the key. `docs/encryption.md` says where it lives and what a fresh machine does.
+- `migrate_encrypt.py` seals an existing database: it adds the columns, seals every plaintext message, hashes every plaintext session token, reads each value back before clearing the plaintext, and is safe to run twice. Live sessions survive it, because the client keeps the token and the table keeps its hash.
+- `crypto_std.py` is copied unchanged from `dev-standards/python/crypto_std.py`; the rules behind it are in `dev-standards/docs/crypto-standard.md`.
+- Dependencies added: `cryptography==51.0.1`, `argon2-cffi==25.1.0`. CI now runs the whole `tests` directory instead of two files.
+
+**Proof.**
+
+    python3 -m pytest tests -q
+    31 passed, 1 skipped
+
+The new file is `tests/test_crypto_at_rest.py`. Removing the protection makes it fail, which is the point: with `send_message` writing the plaintext body and image straight into the table again, the same command gives
+
+    4 failed, 6 passed
+    FAILED test_message_plaintext_never_reaches_the_database
+    FAILED test_picture_is_sealed_and_still_served
+    FAILED test_one_changed_byte_is_not_shown
+    FAILED test_value_moved_to_another_row_is_not_shown
+
+What the tests hold: after a message is sent, the plaintext is absent from the database file itself; a flipped byte in a sealed value shows `[unreadable]` instead of the text; a sealed value copied into another message does not open; the stored session token is not the cookie and does not authenticate; new passwords are `$argon2id$`; a werkzeug hash still logs in and comes back as Argon2id; a row written before encryption still reads; the migration seals a plaintext row and keeps its session valid; the keyfile is created `0600` beside the database.
+
+
 # Changes - Sawt, change list 04
 
 ## Account isolation fix (13 December)

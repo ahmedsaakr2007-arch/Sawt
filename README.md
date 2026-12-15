@@ -12,6 +12,10 @@ Free tools only: Python, Flask, SQLite, Pillow, pywebview. The browser's built-i
 
 Demo accounts (made on first run, password `demo1234`): `layla`, `omar`, `mona`. Anyone can also create a real account on the sign-in screen and chat with other accounts. Messages are stored in the file `sawt` (SQLite) next to the app.
 
+## Encryption
+
+Message text, pictures and session tokens are encrypted at rest (AES-256-GCM; the session table keeps only a hash of each token) and passwords are stored as Argon2id hashes. The key is `sawt.key` next to the database, created on first run with mode 0600, or `SAWT_KEY` in the environment. **Copy the key together with the database**: the daily backup holds the database only, and without the key its messages cannot be read. Existing databases are converted with `python migrate_encrypt.py --db sawt`. Details and proof: [docs/encryption.md](docs/encryption.md).
+
 ## What it does
 
 - Reads every screen when it opens, and each button or field when it is selected (can be turned off).

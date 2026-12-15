@@ -11,5 +11,5 @@ jobs:
       profile: legacy
       requirements: requirements-ci.txt
       run-tests: true
-      test-command: python -m pytest tests/test_api.py tests/test_backup.py -q
+      test-command: python -m pytest tests -q
       smoke-env: ""

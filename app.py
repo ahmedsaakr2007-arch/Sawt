@@ -19,7 +19,8 @@ from functools import wraps
 
 from flask import Flask, g, jsonify, request, send_from_directory
 from urllib.parse import urlsplit
-from werkzeug.security import check_password_hash, generate_password_hash
+
+import crypto_std
 
 APP_NAME = "Sawt"
 MAX_IMAGE_BYTES = 6 * 1024 * 1024
@@ -29,7 +30,7 @@ LOGIN_LIMIT = (8, 300)      # failed attempts, per seconds, per client + usernam
 REGISTER_LIMIT = (10, 3600)  # registrations per seconds per client
 FIND_LIMIT = (30, 300)       # allowed username lookups, per account, per 5 minutes
 FIND_IP_LIMIT = (120, 300)   # allowed username lookups, per client IP, per 5 minutes
-_DUMMY_HASH = generate_password_hash("not-a-real-password")
+_DUMMY_HASH = crypto_std.hash_password("not-a-real-password")
 _attempts = {}
 _attempts_lock = threading.Lock()
 
@@ -91,6 +92,15 @@ SETTING_FIELDS = {
     "text_size": ("l", "xl", "xxl"), "auto_read": bool, "read_on_focus": bool,
     "sr_mode": bool, "tour_done": bool,
 }
+
+
+def ensure_encryption_columns(con) -> None:
+    """Add the sealed columns to a database made before messages were encrypted."""
+    have = {r[1] for r in con.execute("PRAGMA table_info(messages)")}
+    for name, kind in (("body_enc", "TEXT"), ("image_enc", "BLOB")):
+        if name not in have:
+            con.execute("ALTER TABLE messages ADD COLUMN %s %s" % (name, kind))
+    con.commit()
 
 
 def ensure_settings_columns(con) -> None:
@@ -180,6 +190,14 @@ def create_app(db_path=None, seed=None):
     app.config["DB_PATH"] = db_path or os.environ.get("SAWT_DB") or os.path.join(data_dir(), "sawt")
     app.config["MAX_CONTENT_LENGTH"] = 12 * 1024 * 1024
 
+    # The key that seals messages. SAWT_KEY wins; otherwise sawt.key beside the
+    # database, created on first run with mode 0600. Copy it with the database or
+    # the rows cannot be read back.
+    keyring, key_source = crypto_std.load_keyring(
+        "SAWT_KEY", os.path.join(os.path.dirname(os.path.abspath(app.config["DB_PATH"])), "sawt.key"))
+    app.config["KEYRING"] = keyring
+    app.logger.info("encryption key: %s", key_source)
+
     def connect():
         con = sqlite3.connect(app.config["DB_PATH"])
         con.row_factory = sqlite3.Row
@@ -190,10 +208,11 @@ def create_app(db_path=None, seed=None):
         with open(res_path("data/schema.sql"), encoding="utf-8") as f:
             con.executescript(f.read())
         ensure_settings_columns(con)
+        ensure_encryption_columns(con)
         if seed is None:
             seed = os.environ.get("SAWT_DEMO_SEED") == "1"   # demo accounts only when asked for
         if seed and con.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
-            seed_demo(con)
+            seed_demo(con, keyring)
 
     # daily backup: one dated copy on the first start of each day, newest 14 kept
     try:
@@ -248,10 +267,34 @@ def create_app(db_path=None, seed=None):
     def err(code, msg, status=400):
         return jsonify({"error": code, "message": msg}), status
 
+    def _aad(mid, column):
+        # Bound to the row, so a sealed value moved to another message will not open.
+        return "sawt:messages:%d:%s" % (mid, column)
+
+    def open_field(row, column):
+        """One sealed text field. A row that will not open is never shown as plaintext."""
+        sealed = row[column + "_enc"]
+        if not sealed:
+            return row[column] or ""
+        try:
+            return keyring.decrypt(sealed, aad=_aad(row["id"], column))
+        except crypto_std.CryptoError:
+            app.logger.warning("message %s: %s did not open", row["id"], column)
+            return "[unreadable]"
+
+    def open_image(row):
+        if not row["image_enc"]:
+            return row["image"] or b""
+        try:
+            return keyring.decrypt_bytes(row["image_enc"], aad=_aad(row["id"], "image"))
+        except crypto_std.CryptoError:
+            app.logger.warning("message %s: image did not open", row["id"])
+            return b""
+
     def auth(fn):
         @wraps(fn)
         def wrapper(*a, **kw):
-            tok = request.cookies.get("sawt_token", "")
+            tok = crypto_std.token_hash(request.cookies.get("sawt_token", ""))
             row = db().execute(
                 "SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? "
                 "AND s.created_at > datetime('now', ?)", (tok, "-%d days" % SESSION_DAYS)).fetchone()
@@ -273,7 +316,7 @@ def create_app(db_path=None, seed=None):
 
     def msg_json(r):
         d = {"id": r["id"], "sender_id": r["sender_id"], "recipient_id": r["recipient_id"], "kind": r["kind"],
-             "body": r["body"], "created_at": r["created_at"], "read": r["read_at"] is not None,
+             "body": open_field(r, "body"), "created_at": r["created_at"], "read": r["read_at"] is not None,
              "mine": r["sender_id"] == g.user["id"]}
         if r["kind"] == "image":
             d["image_url"] = "/api/image/%d" % r["id"]
@@ -282,7 +325,8 @@ def create_app(db_path=None, seed=None):
 
     def new_session(uid):
         tok = secrets.token_urlsafe(32)
-        db().execute("INSERT INTO sessions(token,user_id) VALUES(?,?)", (tok, uid))
+        # Only the hash is stored: a copy of the database is not a set of live sessions.
+        db().execute("INSERT INTO sessions(token,user_id) VALUES(?,?)", (crypto_std.token_hash(tok), uid))
         db().commit()
         resp = jsonify({"ok": True})
         db().execute("DELETE FROM sessions WHERE created_at <= datetime('now', ?)", ("-%d days" % SESSION_DAYS,))
@@ -321,7 +365,7 @@ def create_app(db_path=None, seed=None):
             return err("password", "Password must be 6 to 128 characters")
         try:
             cur = db().execute("INSERT INTO users(username,display_name,password_hash) VALUES(?,?,?)",
-                               (username, name, generate_password_hash(pw)))
+                               (username, name, crypto_std.hash_password(pw)))
         except sqlite3.IntegrityError:
             return err("taken", "Username is taken", 409)
         lang = d.get("lang") if d.get("lang") in ("ar", "en") else "ar"
@@ -340,16 +384,22 @@ def create_app(db_path=None, seed=None):
             return err("rate", "Too many attempts. Wait a few minutes and try again.", 429)
         u = db().execute("SELECT * FROM users WHERE username=?", (uname.strip().lower(),)).fetchone()
         # always hash-check, so a missing user takes as long as a wrong password
-        ok = check_password_hash(u["password_hash"] if u else _DUMMY_HASH, pw)
+        ok = crypto_std.verify_password(u["password_hash"] if u else _DUMMY_HASH, pw)
         if not u or not ok:
             too_many("login", key, LOGIN_LIMIT, record=True)
             return err("credentials", "Wrong username or password", 401)
+        if crypto_std.needs_rehash(u["password_hash"]):
+            # an older hash still verifies; this is the only moment we can replace it
+            db().execute("UPDATE users SET password_hash=? WHERE id=?",
+                         (crypto_std.hash_password(pw), u["id"]))
+            db().commit()
         return new_session(u["id"])
 
     @app.post("/api/logout")
     @auth
     def logout():
-        db().execute("DELETE FROM sessions WHERE token=?", (request.cookies.get("sawt_token", ""),))
+        db().execute("DELETE FROM sessions WHERE token=?",
+                     (crypto_std.token_hash(request.cookies.get("sawt_token", "")),))
         db().commit()
         resp = jsonify({"ok": True})
         resp.delete_cookie("sawt_token")
@@ -462,6 +512,7 @@ def create_app(db_path=None, seed=None):
         if not isinstance(body, str):
             return err("body", "Invalid message")
         body = body.strip()[:4000]
+        kind, jpg, meta = "text", None, None
         if d.get("image_b64") and isinstance(d.get("image_b64"), str):
             try:
                 raw = base64.b64decode(d["image_b64"], validate=True)
@@ -470,15 +521,20 @@ def create_app(db_path=None, seed=None):
                 jpg, meta = analyse_image(raw)
             except Exception:
                 return err("image", "Could not read that image")
-            cur = db().execute("INSERT INTO messages(sender_id,recipient_id,kind,body,image,image_meta) VALUES(?,?,?,?,?,?)",
-                               (g.user["id"], uid, "image", body, jpg, json.dumps(meta)))
-        else:
-            if not body:
-                return err("empty", "Message is empty")
-            cur = db().execute("INSERT INTO messages(sender_id,recipient_id,kind,body) VALUES(?,?,?,?)",
-                               (g.user["id"], uid, "text", body))
+            kind = "image"
+        elif not body:
+            return err("empty", "Message is empty")
+        # Insert first: the sealed value is bound to the row id, so it is written
+        # in a second statement and the plaintext never reaches the database.
+        cur = db().execute(
+            "INSERT INTO messages(sender_id,recipient_id,kind,body,image_meta) VALUES(?,?,?,?,?)",
+            (g.user["id"], uid, kind, "", json.dumps(meta) if meta else None))
+        mid = cur.lastrowid
+        db().execute("UPDATE messages SET body_enc=?, image_enc=? WHERE id=?",
+                     (keyring.encrypt(body, aad=_aad(mid, "body")),
+                      keyring.encrypt(jpg, aad=_aad(mid, "image")) if jpg else None, mid))
         db().commit()
-        r = db().execute("SELECT * FROM messages WHERE id=?", (cur.lastrowid,)).fetchone()
+        r = db().execute("SELECT * FROM messages WHERE id=?", (mid,)).fetchone()
         return jsonify(msg_json(r)), 201
 
     @app.get("/api/inbox/new")
@@ -501,21 +557,21 @@ def create_app(db_path=None, seed=None):
         r = db().execute("SELECT * FROM messages WHERE id=?", (mid,)).fetchone()
         if not r or r["kind"] != "image" or g.user["id"] not in (r["sender_id"], r["recipient_id"]):
             return err("not_found", "Not found", 404)
-        resp = app.response_class(r["image"], mimetype="image/jpeg")
+        resp = app.response_class(open_image(r), mimetype="image/jpeg")
         resp.headers["Cache-Control"] = "private, max-age=3600"
         return resp
 
     return app
 
 
-def seed_demo(con):
+def seed_demo(con, keyring):
     """Demo accounts (password: demo1234) with a short conversation, including one picture."""
     from PIL import Image
     users = [("layla", "Layla ليلى"), ("omar", "Omar عمر"), ("mona", "Mona منى")]
     ids = {}
     for u, n in users:
         cur = con.execute("INSERT INTO users(username,display_name,password_hash) VALUES(?,?,?)",
-                          (u, n, generate_password_hash("demo1234")))
+                          (u, n, crypto_std.hash_password("demo1234")))
         ids[u] = cur.lastrowid
         con.execute("INSERT INTO settings(user_id,lang) VALUES(?,?)", (cur.lastrowid, "ar"))
     with open(res_path("data/seed_photo.jpg"), "rb") as f:
@@ -530,8 +586,13 @@ def seed_demo(con):
         ("mona", "layla", "text", "ليلى، ممكن تبعتيلي ملخص المحاضرة؟", None),
     ]
     for s, r, k, b, im in rows:
-        con.execute("INSERT INTO messages(sender_id,recipient_id,kind,body,image,image_meta) VALUES(?,?,?,?,?,?)",
-                    (ids[s], ids[r], k, b, im[0] if im else None, json.dumps(im[1]) if im else None))
+        cur = con.execute(
+            "INSERT INTO messages(sender_id,recipient_id,kind,body,image_meta) VALUES(?,?,?,?,?)",
+            (ids[s], ids[r], k, "", json.dumps(im[1]) if im else None))
+        con.execute("UPDATE messages SET body_enc=?, image_enc=? WHERE id=?",
+                    (keyring.encrypt(b, aad="sawt:messages:%d:body" % cur.lastrowid),
+                     keyring.encrypt(im[0], aad="sawt:messages:%d:image" % cur.lastrowid) if im else None,
+                     cur.lastrowid))
     con.commit()
 
 
