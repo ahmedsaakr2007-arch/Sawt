@@ -4,6 +4,14 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import app as sawt
 
 
+@pytest.fixture(autouse=True)
+def _fresh_limits():
+    """No test may inherit another test's throttle state."""
+    sawt._attempts.clear()
+    yield
+    sawt._attempts.clear()
+
+
 @pytest.fixture()
 def client(tmp_path):
     sawt._attempts.clear()
@@ -230,3 +238,60 @@ def test_one_account_cannot_read_another_pair_messages(client):
     omar.post("/api/login", json={"username": "omar", "password": "demo1234"})
     unread = [m for m in omar.get("/api/inbox/new").get_json() if m["sender_id"] == layla["id"]]
     assert unread and all(not m["read"] for m in unread)
+
+
+def own_account(c, username):
+    """Each throttle test gets its own account, so its bucket starts empty."""
+    r = c.post("/api/register", json={"username": username, "display_name": username,
+                                      "password": "abcd12", "lang": "en"})
+    assert r.status_code == 200
+    return r
+
+
+def test_username_lookup_is_throttled(client):
+    own_account(client, "thr_a")
+    codes = [client.get("/api/find?username=no_such_user_%d" % i).status_code for i in range(31)]
+    assert codes[:30] == [404] * 30
+    assert codes[30] == 429
+    assert client.get("/api/find?username=no_such_user_0").get_json()["error"] == "rate"
+
+
+def test_refused_lookups_do_not_extend_the_window(client):
+    own_account(client, "thr_b")
+    for i in range(30):
+        assert client.get("/api/find?username=no_such_%d" % i).status_code == 404
+    for i in range(25):
+        assert client.get("/api/find?username=again_%d" % i).status_code == 429
+    acct = [len(v) for k, v in sawt._attempts.items() if k[0] == "find" and k[1].startswith("u:")]
+    ip = [len(v) for k, v in sawt._attempts.items() if k[0] == "find" and k[1].startswith("ip:")]
+    assert acct == [30], acct
+    assert ip == [30], ip
+
+
+def test_lookup_window_clears(client, monkeypatch):
+    own_account(client, "thr_c")
+    base = sawt.time.time()
+    for i in range(30):
+        client.get("/api/find?username=no_such_%d" % i)
+    assert client.get("/api/find?username=omar").status_code == 429
+    monkeypatch.setattr(sawt.time, "time", lambda: base + 301)
+    assert client.get("/api/find?username=omar").status_code == 200
+
+
+def test_take_is_atomic_under_concurrency():
+    import threading
+    sawt._attempts.clear()
+    got = []
+    lock = threading.Lock()
+
+    def worker():
+        ok = sawt.take("find", [("u:1", (30, 300)), ("ip:1", (120, 300))])
+        with lock:
+            got.append(ok)
+
+    threads = [threading.Thread(target=worker) for _ in range(60)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert got.count(True) == 30, got.count(True)

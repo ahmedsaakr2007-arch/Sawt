@@ -27,7 +27,8 @@ MAX_IMAGE_PIXELS = 40_000_000
 SESSION_DAYS = 7
 LOGIN_LIMIT = (8, 300)      # failed attempts, per seconds, per client + username
 REGISTER_LIMIT = (10, 3600)  # registrations per seconds per client
-FIND_LIMIT = (30, 300)       # username lookups per seconds per client
+FIND_LIMIT = (30, 300)       # allowed username lookups, per account, per 5 minutes
+FIND_IP_LIMIT = (120, 300)   # allowed username lookups, per client IP, per 5 minutes
 _DUMMY_HASH = generate_password_hash("not-a-real-password")
 _attempts = {}
 _attempts_lock = threading.Lock()
@@ -47,6 +48,30 @@ def too_many(bucket, key, limit, record=False):
             for kk in [kk for kk, v in _attempts.items() if not v or now - v[-1] > 3600]:
                 _attempts.pop(kk, None)
         return len(hits) >= n
+
+
+def take(bucket, pairs):
+    """Spend one attempt across every key at once, under one lock.
+
+    pairs is [(key, (n, window)), ...]. Returns True only when every key still has
+    room, and then records the attempt on all of them. A refused call records
+    nothing, so retrying cannot push the window forward.
+    """
+    now = time.time()
+    with _attempts_lock:
+        fresh = {}
+        for key, (n, window) in pairs:
+            hits = [t for t in _attempts.get((bucket, key), []) if now - t < window]
+            if len(hits) >= n:
+                return False
+            fresh[(bucket, key)] = hits
+        for k, hits in fresh.items():
+            hits.append(now)
+            _attempts[k] = hits
+        if len(_attempts) > 5000:
+            for kk in [kk for kk, v in _attempts.items() if not v or now - v[-1] > 3600]:
+                _attempts.pop(kk, None)
+        return True
 
 
 def res_path(rel):
@@ -396,8 +421,10 @@ def create_app(db_path=None, seed=None):
     @auth
     def find_user():
         # Start a chat with someone new without exposing a list of every account:
-        # the username has to be typed exactly, and lookups are throttled.
-        if too_many("find", client_ip(), FIND_LIMIT, record=True):
+        # the username has to be typed exactly, and lookups are throttled. The account
+        # is the limit that holds; the IP ceiling only stops one address fanning out.
+        if not take("find", [("u:" + str(g.user["id"]), FIND_LIMIT),
+                            ("ip:" + client_ip(), FIND_IP_LIMIT)]):
             return err("rate", "Too many lookups. Wait a few minutes and try again.", 429)
         uname = (request.args.get("username") or "").strip().lower()
         if not uname:
