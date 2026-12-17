@@ -1,5 +1,25 @@
 # Changes - Sawt, change list 05
 
+## Incoming messages in screen-reader mode (17 December)
+
+**What was wrong.** Screen-reader mode silences Sawt so the device's own screen reader can speak, and that part worked. But nothing told the screen reader that a message had arrived. `pollInbox` handed every new message to `speak()`, which returns immediately in that mode, and the message list is `aria-live="off"`, so both voices were quiet at once. A blind user sat in a chat, a message arrived, and nothing said so. That is worse than having no screen-reader mode at all: the app looks like it is working.
+
+**What changed.**
+
+- `pollInbox` sends a new message to `srAnnounce` when screen-reader mode is on, and still to `speak` when it is off. The text is the same `msgSpeech` line Sawt says aloud, so the sender comes first: "Omar عمر يقول: ...".
+- `srAnnounce` now queues announcements and reads them one at a time, 1.2 s plus 30 ms per character apart, at most 6 s. Two messages that arrive together are both announced, in order. Replacing the region's text, which is what it did before, announces only the last one.
+- Sawt's own voice stays silent in that mode, so nothing is said twice, and `auto_read` still gates it: with automatic reading off nothing is announced either way.
+- New test: `tests/test_ui.py::test_incoming_text_is_announced_in_screen_reader_mode`. It turns screen-reader mode on through the API, sends two messages from another account, and checks both reached the live region, in order, with Sawt silent. It fails without the fix above.
+
+**Proof.**
+
+    python3 -m pytest tests -q
+    49 passed
+
+and a two-account run in the browser: screen-reader mode on, two messages sent 300 ms apart, both announced in `#srLive` 2.1 s apart, no speech from Sawt; the same account with the mode off still hears "Omar عمر يقول: ...".
+
+**Still not checked.** No commercial screen reader was used: NVDA, JAWS, VoiceOver and TalkBack are not available on this machine. What is checked is the markup they read and the region they listen to.
+
 ## Encryption at rest (15 December)
 
 **What was wrong.** Message text and pictures were stored in SQLite as they were written, and the session table held the session token itself. Anyone who got the file, or one of the 14 daily copies in `backups/`, read every conversation and could take over any session that was still live. Passwords were already hashed (werkzeug scrypt), so those were not exposed.
