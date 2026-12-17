@@ -80,6 +80,33 @@ def test_incoming_text_is_read_automatically(server, browser):
     assert any("Mona" in s and "library" in s for s in said(pg))
 
 
+def test_incoming_text_is_announced_in_screen_reader_mode(server, browser):
+    """Screen reader mode silences Sawt's voice, so a new message has to reach the live region.
+
+    Two messages sent together are both announced, in order: a region whose text is
+    replaced would announce only the last one.
+    """
+    base, a = server
+    c = a.test_client()
+    c.post("/api/login", json={"username": "omar", "password": "demo1234"})
+    assert c.put("/api/settings", json={"sr_mode": True}).status_code == 200
+    pg = open_as(browser, base, "omar", "en")
+    pg.wait_for_timeout(500)
+    pg.evaluate("""window.__live = []; const n = document.getElementById('srLive');
+        new MutationObserver(() => { const t = n.textContent.trim(); if (t) window.__live.push(t); })
+          .observe(n, { childList: true, subtree: true, characterData: true });""")
+    api_send(base, a, "mona", "omar", body="first one arrived")
+    api_send(base, a, "mona", "omar", body="second one arrived")
+    pg.wait_for_function("window.__live.some(t=>t.includes('second one arrived'))", timeout=10000)
+    live = pg.evaluate("window.__live")
+    assert any("first one arrived" in t for t in live), live
+    assert any("Mona" in t for t in live), live
+    assert live.index([t for t in live if "first one arrived" in t][0]) < \
+           live.index([t for t in live if "second one arrived" in t][0]), live
+    assert not [s for s in said(pg) if "arrived" in s], "Sawt spoke in screen reader mode"
+    c.put("/api/settings", json={"sr_mode": False})
+
+
 def test_incoming_image_is_described_in_words(server, browser):
     base, a = server
     pg = open_as(browser, base, "omar", "en")
