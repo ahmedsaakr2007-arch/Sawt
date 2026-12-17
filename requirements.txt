@@ -4,3 +4,4 @@ pillow==12.3.0
 pywebview==6.2.1
 cryptography==51.0.1
 argon2-cffi==25.1.0
+sentry-sdk==3.1.0

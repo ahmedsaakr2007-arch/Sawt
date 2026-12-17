@@ -21,6 +21,7 @@ from flask import Flask, g, jsonify, request, send_from_directory
 from urllib.parse import urlsplit
 
 import crypto_std
+import observability
 
 APP_NAME = "Sawt"
 MAX_IMAGE_BYTES = 6 * 1024 * 1024
@@ -189,6 +190,10 @@ def create_app(db_path=None, seed=None):
     app = Flask(__name__, static_folder=None)
     app.config["DB_PATH"] = db_path or os.environ.get("SAWT_DB") or os.path.join(data_dir(), "sawt")
     app.config["MAX_CONTENT_LENGTH"] = 12 * 1024 * 1024
+
+    # Errors go to the dashboard only when the host set SENTRY_DSN, and never
+    # with a message, a name or a chat line inside them.
+    observability.init_app(app)
 
     # The key that seals messages. SAWT_KEY wins; otherwise sawt.key beside the
     # database, created on first run with mode 0600. Copy it with the database or
