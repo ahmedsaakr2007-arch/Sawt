@@ -75,11 +75,27 @@ function stopSpeaking() { if (TTS) TTS.cancel(); showSpeaking("", false); }
  * control. Nothing is announced on its own except through #srLive, a polite
  * region the screen reader picks up at its own pace. */
 function srOn() { return !!(S.st && S.st.sr_mode); }
+const srQueue = [];
+let srBusy = false;
+/* Announcements go through a queue, one at a time, with a pause between them.
+ * Two messages that arrive together are both read, in order: a region whose text
+ * is simply replaced would announce only the last one. */
 function srAnnounce(text) {
   const live = $("#srLive");
   if (!live || !text) return;
-  live.textContent = "";
-  setTimeout(() => { live.textContent = text; }, 60);
+  srQueue.push(text);
+  if (srBusy) return;
+  srBusy = true;
+  const next = () => {
+    const say = srQueue.shift();
+    if (say === undefined) { srBusy = false; live.textContent = ""; return; }
+    live.textContent = "";
+    setTimeout(() => {
+      live.textContent = say;
+      setTimeout(next, Math.min(6000, 1200 + say.length * 30));
+    }, 60);
+  };
+  next();
 }
 
 /* ---------- api ---------- */
@@ -423,7 +439,10 @@ async function pollInbox() {
       S.last = Math.max(S.last, m.id);
       const inChat = S.view === "chat" && S.chat && S.chat.id === m.sender_id;
       if (inChat) { appendMsg(m); api("GET", "/api/messages/" + m.sender_id + "?mark=1&after=" + m.id); }
-      if (setting("auto_read", true)) speak(msgSpeech(m, m.sender_name), { queue: true });
+      if (setting("auto_read", true)) {
+        const say = msgSpeech(m, m.sender_name);
+        if (srOn()) srAnnounce(say); else speak(say, { queue: true });
+      }
     }
     if (items.length && S.view === "chats") { await refreshContacts(); drawContacts(); }
   } catch (e) { if (e.status === 401) logout(); }
