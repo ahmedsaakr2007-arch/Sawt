@@ -12,9 +12,10 @@
 # review-by: 2027-03-31
 #
 # What clears this file: Sawt moving to Python 3.11 or newer. pillow 13.0.0
-# then installs normally, and this list should be emptied rather than left to
-# rot. The audit job fails on its own once the review date passes, so this does
-# not depend on anybody remembering.
+# then installs normally. When that happens, empty this file; do not extend the
+# review date. An allowlist that gets extended is one that never gets emptied.
+# The audit job fails on its own once the review date passes, so this does not
+# depend on anybody remembering.
 #
 # id  package  version  fix  link
 CVE-2026-112390  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/CVE-2026-112390
