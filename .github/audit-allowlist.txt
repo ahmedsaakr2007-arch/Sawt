@@ -1,0 +1,61 @@
+# Audit allowlist for Sawt.
+#
+# Every line is one advisory this project cannot clear, named exactly. Anything
+# not on this list still fails the audit job; there is no pattern, no package
+# wildcard and no "ignore pillow" anywhere in this file.
+#
+# Why these cannot be fixed here: they are all pillow advisories whose only fix
+# is pillow 13.0.0, and pillow 13.0.0 requires Python 3.11 or newer. Sawt runs
+# on Python 3.10, on a host that is not ours. Pinning 13.0.0 would fail to
+# install and break the build rather than fix it.
+#
+# review-by: 2027-03-31
+#
+# What clears this file: Sawt moving to Python 3.11 or newer. pillow 13.0.0
+# then installs normally, and this list should be emptied rather than left to
+# rot. The audit job fails on its own once the review date passes, so this does
+# not depend on anybody remembering.
+#
+# id  package  version  fix  link
+CVE-2026-112390  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/CVE-2026-112390
+CVE-2026-112391  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/CVE-2026-112391
+CVE-2026-112393  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/CVE-2026-112393
+CVE-2026-112395  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/CVE-2026-112395
+CVE-2026-112399  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/CVE-2026-112399
+CVE-2026-112400  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/CVE-2026-112400
+CVE-2026-112401  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/CVE-2026-112401
+CVE-2026-112404  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/CVE-2026-112404
+CVE-2026-112406  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/CVE-2026-112406
+CVE-2026-112891  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/CVE-2026-112891
+CVE-2026-112892  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/CVE-2026-112892
+CVE-2026-112893  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/CVE-2026-112893
+CVE-2026-112894  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/CVE-2026-112894
+CVE-2026-112895  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/CVE-2026-112895
+CVE-2026-112897  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/CVE-2026-112897
+CVE-2026-112899  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/CVE-2026-112899
+CVE-2026-112900  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/CVE-2026-112900
+CVE-2026-128066  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/CVE-2026-128066
+CVE-2026-128067  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/CVE-2026-128067
+CVE-2026-96638  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/CVE-2026-96638
+CVE-2026-96640  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/CVE-2026-96640
+CVE-2026-96778  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/CVE-2026-96778
+GHSA-78g4-xqwv-q3g8  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/GHSA-78g4-xqwv-q3g8
+PYSEC-2026-4326  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/PYSEC-2026-4326
+PYSEC-2026-4327  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/PYSEC-2026-4327
+PYSEC-2026-4328  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/PYSEC-2026-4328
+PYSEC-2026-4329  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/PYSEC-2026-4329
+PYSEC-2026-4330  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/PYSEC-2026-4330
+PYSEC-2026-4331  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/PYSEC-2026-4331
+PYSEC-2026-4332  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/PYSEC-2026-4332
+PYSEC-2026-4333  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/PYSEC-2026-4333
+PYSEC-2026-4334  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/PYSEC-2026-4334
+PYSEC-2026-4335  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/PYSEC-2026-4335
+PYSEC-2026-4336  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/PYSEC-2026-4336
+PYSEC-2026-4337  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/PYSEC-2026-4337
+PYSEC-2026-4338  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/PYSEC-2026-4338
+PYSEC-2026-4339  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/PYSEC-2026-4339
+PYSEC-2026-4340  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/PYSEC-2026-4340
+PYSEC-2026-4341  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/PYSEC-2026-4341
+PYSEC-2026-4342  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/PYSEC-2026-4342
+PYSEC-2026-4343  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/PYSEC-2026-4343
+PYSEC-2026-4363  # pillow 12.3.0, fix 13.0.0 needs Python 3.11+: https://osv.dev/vulnerability/PYSEC-2026-4363
